@@ -29,24 +29,24 @@ class TestMqttFilters:
         prefixed_pat = plus.with_prefix("home")
 
         # Assert
-        assert exact(_msg("sensors/temp")) is True
-        assert exact(_msg("sensors/humidity")) is False
+        assert exact.matches(_msg("sensors/temp")) is True
+        assert exact.matches(_msg("sensors/humidity")) is False
         assert exact.with_prefix("") is exact
-        assert prefixed(_msg("home/sensors/temp")) is True
+        assert prefixed.matches(_msg("home/sensors/temp")) is True
         assert no_prefix.with_prefix("home") is no_prefix
         assert repr(exact) == "Topic('sensors/temp')"
 
-        assert plus(_msg("sensors/room1/temp")) is True
-        assert plus(_msg("sensors/a/b/temp")) is False
-        assert plus(_msg("sensors")) is False
-        assert multi(_msg("alerts")) is True
-        assert multi(_msg("alerts/fire/floor2")) is True
+        assert plus.matches(_msg("sensors/room1/temp")) is True
+        assert plus.matches(_msg("sensors/a/b/temp")) is False
+        assert plus.matches(_msg("sensors")) is False
+        assert multi.matches(_msg("alerts")) is True
+        assert multi.matches(_msg("alerts/fire/floor2")) is True
         assert multi.with_prefix("") is multi
-        assert prefixed_pat(_msg("home/sensors/room1/temp")) is True
+        assert prefixed_pat.matches(_msg("home/sensors/room1/temp")) is True
         assert no_prefix_pat.with_prefix("home") is no_prefix_pat
-        assert TopicPattern()(_msg("a")) is False
+        assert TopicPattern().matches(_msg("a")) is False
         assert repr(plus) == "TopicPattern('sensors/+/temp')"
 
-        assert regex(_msg("sensors/room42/temp")) is True
-        assert compiled(_msg("home/sync")) is True
+        assert regex.matches(_msg("sensors/room42/temp")) is True
+        assert compiled.matches(_msg("home/sync")) is True
         assert repr(compiled) == "TopicRegex('sync')"

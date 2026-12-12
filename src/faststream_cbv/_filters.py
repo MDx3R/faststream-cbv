@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import inspect
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any, Generic, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Generic, cast, overload
+
+from typing_extensions import TypeVar
 
 
 if TYPE_CHECKING:
@@ -16,8 +18,17 @@ if TYPE_CHECKING:
     HeaderPredicate: TypeAlias = Callable[[object], bool]
 
 
-MsgT_contra = TypeVar("MsgT_contra", bound="StreamMessage[Any]", contravariant=True)
-WrapMsgT = TypeVar("WrapMsgT", bound="StreamMessage[Any]")
+MsgT_contra = TypeVar(
+    "MsgT_contra",
+    bound="StreamMessage[Any]",
+    default="StreamMessage[Any]",
+    contravariant=True,
+)
+WrapMsgT = TypeVar(
+    "WrapMsgT",
+    bound="StreamMessage[Any]",
+    default="StreamMessage[Any]",
+)
 
 if TYPE_CHECKING:
     SyncFilter: TypeAlias = Callable[[MsgT_contra], bool]
@@ -50,7 +61,7 @@ class MessageFilter(ABC, Generic[MsgT_contra]):
         ...     headers={"x-env": "prod"},
         ...     content_type="application/json",
         ... )
-        >>> flt(msg)
+        >>> flt.matches(msg)
         True
     """
 
@@ -58,9 +69,13 @@ class MessageFilter(ABC, Generic[MsgT_contra]):
     def matches(self, message: MsgT_contra, /) -> bool | Awaitable[bool]:
         """Return whether `message` satisfies this filter."""
 
-    def __call__(self, message: MsgT_contra, /) -> bool | Awaitable[bool]:
-        """Delegate callable invocation to :meth:`matches`."""
-        return self.matches(message)
+    async def __call__(self, message: MsgT_contra, /) -> bool:
+        """Evaluate this filter asynchronously for FastStream ``filter=``."""
+        result = self.matches(message)
+        if inspect.isawaitable(result):
+            return bool(await result)
+
+        return bool(result)
 
     def with_prefix(self, prefix: str, /) -> Self:
         """Return a copy of this filter bound to `prefix`.
@@ -97,7 +112,7 @@ class MessageFilter(ABC, Generic[MsgT_contra]):
             ...     headers={"x": "1"},
             ...     content_type="application/json",
             ... )
-            >>> flt(msg)
+            >>> flt.matches(msg)
             True
         """
         return And(self, MatchedBy.wrap(other))
@@ -135,7 +150,7 @@ class MessageFilter(ABC, Generic[MsgT_contra]):
             >>> from types import SimpleNamespace
             >>> from faststream_cbv import Header
             >>> flt = Header("x", "1") | Header("x", "2")
-            >>> flt(SimpleNamespace(headers={"x": "2"}))
+            >>> flt.matches(SimpleNamespace(headers={"x": "2"}))
             True
         """
         return Or(self, MatchedBy.wrap(other))
@@ -168,13 +183,13 @@ class MessageFilter(ABC, Generic[MsgT_contra]):
             >>> from types import SimpleNamespace
             >>> from faststream_cbv import Header
             >>> flt = ~Header("x-dry-run", "true")
-            >>> flt(SimpleNamespace(headers={}))
+            >>> flt.matches(SimpleNamespace(headers={}))
             True
         """
         return Not(self)
 
 
-class Header(MessageFilter["StreamMessage[Any]"]):
+class Header(MessageFilter):
     """Matches a message header by presence, predicate, or exact value.
 
     Args:
@@ -186,13 +201,13 @@ class Header(MessageFilter["StreamMessage[Any]"]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv import Header
         >>> msg = SimpleNamespace(headers={"x-source": "svc", "x-retry": 3})
-        >>> Header("x-source")(msg)
+        >>> Header("x-source").matches(msg)
         True
-        >>> Header("x-source", "svc")(msg)
+        >>> Header("x-source", "svc").matches(msg)
         True
-        >>> Header("x-retry", lambda v: isinstance(v, int) and v >= 3)(msg)
+        >>> Header("x-retry", lambda v: isinstance(v, int) and v >= 3).matches(msg)
         True
-        >>> Header("x-source", "other")(msg)
+        >>> Header("x-source", "other").matches(msg)
         False
     """
 
@@ -229,7 +244,7 @@ class Header(MessageFilter["StreamMessage[Any]"]):
         return f"Header({self._name!r}, {self._value!r})"
 
 
-class ContentType(MessageFilter["StreamMessage[Any]"]):
+class ContentType(MessageFilter):
     """Matches ``message.content_type`` against one or more MIME types.
 
     Args:
@@ -239,9 +254,9 @@ class ContentType(MessageFilter["StreamMessage[Any]"]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv import ContentType
         >>> msg = SimpleNamespace(content_type="application/json")
-        >>> ContentType("application/json")(msg)
+        >>> ContentType("application/json").matches(msg)
         True
-        >>> ContentType("text/plain")(msg)
+        >>> ContentType("text/plain").matches(msg)
         False
     """
 
@@ -270,7 +285,7 @@ class MatchedBy(MessageFilter[MsgT_contra]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv import MatchedBy
         >>> has_body = MatchedBy(lambda m: bool(m.body))
-        >>> has_body(SimpleNamespace(body=b"ok"))
+        >>> has_body.matches(SimpleNamespace(body=b"ok"))
         True
     """
 
@@ -285,9 +300,9 @@ class MatchedBy(MessageFilter[MsgT_contra]):
     ) -> MessageFilter[WrapMsgT]:
         """Return `flt` unchanged if already a :class:`MessageFilter`, else wrap it."""
         if isinstance(flt, MessageFilter):
-            return flt
+            return cast("MessageFilter[WrapMsgT]", flt)
 
-        return cls(flt)
+        return MatchedBy(flt)
 
     def matches(self, message: MsgT_contra, /) -> bool | Awaitable[bool]:
         return self._predicate(message)
@@ -333,7 +348,7 @@ class And(Args[MsgT_contra]):
         ...     headers={"x": "1"},
         ...     content_type="application/json",
         ... )
-        >>> And(Header("x", "1"), ContentType("application/json"))(msg)
+        >>> And(Header("x", "1"), ContentType("application/json")).matches(msg)
         True
     """
 
@@ -378,7 +393,7 @@ class Or(Args[MsgT_contra]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv import Header, Or
         >>> msg = SimpleNamespace(headers={"x": "b"})
-        >>> Or(Header("x", "a"), Header("x", "b"))(msg)
+        >>> Or(Header("x", "a"), Header("x", "b")).matches(msg)
         True
     """
 
@@ -426,9 +441,9 @@ class Either(Args[MsgT_contra]):
         ...     headers={"x": "1"},
         ...     content_type="application/json",
         ... )
-        >>> Either(Header("x", "1"), ContentType("application/json"))(msg)
+        >>> Either(Header("x", "1"), ContentType("application/json")).matches(msg)
         False
-        >>> Either(Header("x", "1"), ContentType("text/plain"))(msg)
+        >>> Either(Header("x", "1"), ContentType("text/plain")).matches(msg)
         True
     """
 
@@ -486,7 +501,7 @@ class Not(MessageFilter[MsgT_contra]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv import Header, Not
         >>> msg = SimpleNamespace(headers={"x": "b"})
-        >>> Not(Header("x", "a"))(msg)
+        >>> Not(Header("x", "a")).matches(msg)
         True
     """
 
@@ -512,14 +527,14 @@ class Not(MessageFilter[MsgT_contra]):
         return f"Not({self._filter!r})"
 
 
-class Always(MessageFilter["StreamMessage[Any]"]):
+class Always(MessageFilter):
     """Filter that matches every message.
 
     Examples:
         >>> from types import SimpleNamespace
         >>> from faststream_cbv import Always
         >>> flt = Always()
-        >>> flt(SimpleNamespace())
+        >>> flt.matches(SimpleNamespace())
         True
         >>> flt
         Always()
@@ -533,14 +548,14 @@ class Always(MessageFilter["StreamMessage[Any]"]):
         return "Always()"
 
 
-class Never(MessageFilter["StreamMessage[Any]"]):
+class Never(MessageFilter):
     """Filter that never matches any message.
 
     Examples:
         >>> from types import SimpleNamespace
         >>> from faststream_cbv import Never
         >>> flt = Never()
-        >>> flt(SimpleNamespace())
+        >>> flt.matches(SimpleNamespace())
         False
         >>> flt
         Never()

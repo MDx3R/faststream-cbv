@@ -14,12 +14,10 @@ from faststream_cbv import (
     ContentType,
     Either,
     Header,
-    Inlet,
     MatchedBy,
     Never,
     Not,
     Or,
-    Outlet,
 )
 from faststream_cbv._filters import _MISSING  # pyright: ignore[reportPrivateUsage]
 
@@ -58,14 +56,14 @@ class TestHeader:
         pred = Header("x-retry", lambda v: isinstance(v, int) and v >= 3)
 
         # Act & Assert
-        assert presence(_msg(headers={"x-source": "svc"})) is True
-        assert presence(_msg(headers={})) is False
-        assert exact(_msg(headers={"x-source": "svc"})) is True
-        assert exact(_msg(headers={"x-source": "other"})) is False
-        assert exact_none(_msg(headers={"x-empty": None})) is True
-        assert exact_none(_msg(headers={"x-empty": "val"})) is False
-        assert pred(_msg(headers={"x-retry": 3})) is True
-        assert pred(_msg(headers={"x-retry": 1})) is False
+        assert presence.matches(_msg(headers={"x-source": "svc"})) is True
+        assert presence.matches(_msg(headers={})) is False
+        assert exact.matches(_msg(headers={"x-source": "svc"})) is True
+        assert exact.matches(_msg(headers={"x-source": "other"})) is False
+        assert exact_none.matches(_msg(headers={"x-empty": None})) is True
+        assert exact_none.matches(_msg(headers={"x-empty": "val"})) is False
+        assert pred.matches(_msg(headers={"x-retry": 3})) is True
+        assert pred.matches(_msg(headers={"x-retry": 1})) is False
 
     def test_repr(self) -> None:
         assert repr(Header("x-source")) == "Header('x-source')"
@@ -83,9 +81,9 @@ class TestContentType:
         flt = ContentType("application/json", "application/msgpack")
 
         # Act & Assert
-        assert flt(_msg(content_type="application/json")) is True
-        assert flt(_msg(content_type="text/plain")) is False
-        assert flt(_msg(content_type=None)) is False
+        assert flt.matches(_msg(content_type="application/json")) is True
+        assert flt.matches(_msg(content_type="text/plain")) is False
+        assert flt.matches(_msg(content_type=None)) is False
         assert repr(flt) == "ContentType('application/json', 'application/msgpack')"
 
 
@@ -103,8 +101,8 @@ class TestMatchedBy:
         flt = MatchedBy(has_body)
 
         # Act & Assert
-        assert flt(_msg(body=b"1")) is True
-        assert flt(_msg(body=b"")) is False
+        assert flt.matches(_msg(body=b"1")) is True
+        assert flt.matches(_msg(body=b"")) is False
         assert repr(flt) == "MatchedBy(has_body)"
 
 
@@ -125,12 +123,12 @@ class TestFilterCombinators:
         either_none = Either(Header("x-source", "other"), ContentType("text/plain"))
 
         # Act & Assert
-        assert and_flt(msg) is True
-        assert or_flt(msg) is True
-        assert not_flt(msg) is True
-        assert either_both(msg) is False
-        assert either_one(msg) is True
-        assert either_none(msg) is False
+        assert and_flt.matches(msg) is True
+        assert or_flt.matches(msg) is True
+        assert not_flt.matches(msg) is True
+        assert either_both.matches(msg) is False
+        assert either_one.matches(msg) is True
+        assert either_none.matches(msg) is False
 
     def test_plain_callables_on_left_and_right_of_operators(self) -> None:
         # Arrange
@@ -145,8 +143,8 @@ class TestFilterCombinators:
         left_or = or_func | ContentType("application/json")
 
         # Act & Assert
-        assert left_and(msg) is True
-        assert left_or(msg) is True
+        assert left_and.matches(msg) is True
+        assert left_or.matches(msg) is True
 
     def test_combinator_reprs(self) -> None:
         h = Header("a")
@@ -181,19 +179,25 @@ class TestAsyncFilters:
         msg = _msg(headers={"x": "a"})
 
         # Act
-        and_ok = await resolve(And(Header("x", "a"), async_true)(msg))
-        and_async_first_ok = await resolve(And(async_true, Header("x", "a"))(msg))
-        and_first_fail = await resolve(And(async_false, Header("x", "a"))(msg))
-        and_tail_fail = await resolve(And(async_true, async_false)(msg))
-        or_tail_ok = await resolve(Or(async_false, async_true)(msg))
-        or_first_ok = await resolve(Or(async_true, async_false)(msg))
-        or_fail = await resolve(Or(async_false, Header("x", "b"))(msg))
-        either_one = await resolve(Either(async_true, Header("x", "b"))(msg))
-        either_false_first = await resolve(Either(async_false, Header("x", "a"))(msg))
-        either_two_mixed = await resolve(Either(Header("x", "a"), async_true)(msg))
-        either_two_async = await resolve(Either(async_true, async_true)(msg))
-        not_true = await resolve(Not(async_true)(msg))
-        not_false = await resolve(Not(async_false)(msg))
+        and_ok = await resolve(And(Header("x", "a"), async_true).matches(msg))
+        and_async_first_ok = await resolve(
+            And(async_true, Header("x", "a")).matches(msg)
+        )
+        and_first_fail = await resolve(And(async_false, Header("x", "a")).matches(msg))
+        and_tail_fail = await resolve(And(async_true, async_false).matches(msg))
+        or_tail_ok = await resolve(Or(async_false, async_true).matches(msg))
+        or_first_ok = await resolve(Or(async_true, async_false).matches(msg))
+        or_fail = await resolve(Or(async_false, Header("x", "b")).matches(msg))
+        either_one = await resolve(Either(async_true, Header("x", "b")).matches(msg))
+        either_false_first = await resolve(
+            Either(async_false, Header("x", "a")).matches(msg)
+        )
+        either_two_mixed = await resolve(
+            Either(Header("x", "a"), async_true).matches(msg)
+        )
+        either_two_async = await resolve(Either(async_true, async_true).matches(msg))
+        not_true = await resolve(Not(async_true).matches(msg))
+        not_false = await resolve(Not(async_false).matches(msg))
 
         # Assert
         assert and_ok is True
@@ -210,6 +214,19 @@ class TestAsyncFilters:
         assert not_true is False
         assert not_false is True
 
+    async def test_async_call_handles_sync_and_async_filters(self) -> None:
+        # Arrange
+        async def async_true(_msg_obj: Any) -> bool:
+            return True
+
+        sync_flt = Header("x", "a")
+        mixed_flt = Header("x", "a") & async_true
+
+        # Act & Assert
+        assert await sync_flt(_msg(headers={"x": "a"})) is True
+        assert await sync_flt(_msg(headers={"x": "b"})) is False
+        assert await mixed_flt(_msg(headers={"x": "a"})) is True
+
 
 # ---------------------------------------------------------------------------
 # Empty Filters
@@ -220,10 +237,10 @@ class TestEmptyFilters:
     def test_empty_filters_follow_boolean_identities(self) -> None:
         msg = _msg(content_type="application/json")
 
-        assert And()(msg) is True
-        assert Or()(msg) is False
-        assert Either()(msg) is False
-        assert ContentType()(msg) is False
+        assert And().matches(msg) is True
+        assert Or().matches(msg) is False
+        assert Either().matches(msg) is False
+        assert ContentType().matches(msg) is False
 
 
 # ---------------------------------------------------------------------------
@@ -239,19 +256,13 @@ class TestAlwaysAndNever:
         msg = _msg()
 
         # Act & Assert
-        assert always(msg) is True
-        assert never(msg) is False
+        assert always.matches(msg) is True
+        assert never.matches(msg) is False
         assert always.with_prefix("svc") is always
         assert never.with_prefix("svc") is never
         assert repr(always) == "Always()"
         assert repr(never) == "Never()"
-        assert (~always)(msg) is False
-        assert (~never)(msg) is True
-        assert (always & never)(msg) is False
-        assert (always | never)(msg) is True
-
-    def test_inlet_and_outlet_reprs(self) -> None:
-        assert repr(Inlet()) == "Inlet()"
-        assert repr(Inlet(default=True)) == "Inlet(default=True)"
-        assert repr(Outlet()) == "Outlet()"
-        assert repr(Outlet(default=True)) == "Outlet(default=True)"
+        assert (~always).matches(msg) is False
+        assert (~never).matches(msg) is True
+        assert (always & never).matches(msg) is False
+        assert (always | never).matches(msg) is True

@@ -26,9 +26,11 @@ class Subject(MessageFilter[NatsMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.nats import Subject
         >>> flt = Subject("orders.created", "orders.updated")
-        >>> flt(SimpleNamespace(raw_message=SimpleNamespace(subject="orders.created")))
+        >>> flt.matches(
+        ...     SimpleNamespace(raw_message=SimpleNamespace(subject="orders.created"))
+        ... )
         True
-        >>> flt.with_prefix("svc")(
+        >>> flt.with_prefix("svc").matches(
         ...     SimpleNamespace(
         ...         raw_message=SimpleNamespace(subject="svc.orders.created")
         ...     )
@@ -83,15 +85,17 @@ class SubjectPattern(MessageFilter[NatsMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.nats import SubjectPattern
         >>> flt = SubjectPattern("orders.*.created", "events.>")
-        >>> flt(
+        >>> flt.matches(
         ...     SimpleNamespace(
         ...         raw_message=SimpleNamespace(subject="orders.eu.created")
         ...     )
         ... )
         True
-        >>> flt(SimpleNamespace(raw_message=SimpleNamespace(subject="events.a.b")))
+        >>> flt.matches(
+        ...     SimpleNamespace(raw_message=SimpleNamespace(subject="events.a.b"))
+        ... )
         True
-        >>> flt(SimpleNamespace(raw_message=SimpleNamespace(subject="events")))
+        >>> flt.matches(SimpleNamespace(raw_message=SimpleNamespace(subject="events")))
         False
     """
 
@@ -157,7 +161,7 @@ class SubjectRegex(MessageFilter[NatsMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.nats import SubjectRegex
         >>> flt = SubjectRegex(r"^orders\.v\d+\.created$")
-        >>> flt(
+        >>> flt.matches(
         ...     SimpleNamespace(
         ...         raw_message=SimpleNamespace(subject="orders.v2.created")
         ...     )

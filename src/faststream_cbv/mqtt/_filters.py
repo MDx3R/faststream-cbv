@@ -26,9 +26,11 @@ class Topic(MessageFilter[MQTTMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.mqtt import Topic
         >>> flt = Topic("sensors/temp", "sensors/humidity")
-        >>> flt(SimpleNamespace(raw_message=SimpleNamespace(topic="sensors/temp")))
+        >>> flt.matches(
+        ...     SimpleNamespace(raw_message=SimpleNamespace(topic="sensors/temp"))
+        ... )
         True
-        >>> flt.with_prefix("home")(
+        >>> flt.with_prefix("home").matches(
         ...     SimpleNamespace(raw_message=SimpleNamespace(topic="home/sensors/temp"))
         ... )
         True
@@ -81,13 +83,13 @@ class TopicPattern(MessageFilter[MQTTMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.mqtt import TopicPattern
         >>> flt = TopicPattern("sensors/+/temp", "alerts/#")
-        >>> flt(
+        >>> flt.matches(
         ...     SimpleNamespace(raw_message=SimpleNamespace(topic="sensors/room1/temp"))
         ... )
         True
-        >>> flt(SimpleNamespace(raw_message=SimpleNamespace(topic="alerts")))
+        >>> flt.matches(SimpleNamespace(raw_message=SimpleNamespace(topic="alerts")))
         True
-        >>> flt(
+        >>> flt.matches(
         ...     SimpleNamespace(raw_message=SimpleNamespace(topic="alerts/fire/floor2"))
         ... )
         True
@@ -155,7 +157,7 @@ class TopicRegex(MessageFilter[MQTTMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.mqtt import TopicRegex
         >>> flt = TopicRegex(r"^sensors/room\d+/temp$")
-        >>> flt(
+        >>> flt.matches(
         ...     SimpleNamespace(
         ...         raw_message=SimpleNamespace(topic="sensors/room42/temp")
         ...     )

@@ -28,20 +28,20 @@ class TestRedisFilters:
         prefixed_pat = pattern.with_prefix("svc")
 
         # Assert
-        assert exact(_msg("orders:created")) is True
-        assert exact(_msg("orders:deleted")) is False
+        assert exact.matches(_msg("orders:created")) is True
+        assert exact.matches(_msg("orders:deleted")) is False
         assert exact.with_prefix("") is exact
-        assert prefixed(_msg("svc:orders:created")) is True
+        assert prefixed.matches(_msg("svc:orders:created")) is True
         assert no_prefix.with_prefix("svc") is no_prefix
         assert repr(exact) == "Channel('orders:created')"
 
-        assert pattern(_msg("orders:eu:created")) is True
-        assert pattern(_msg("orders:eu:deleted")) is False
+        assert pattern.matches(_msg("orders:eu:created")) is True
+        assert pattern.matches(_msg("orders:eu:deleted")) is False
         assert pattern.with_prefix("") is pattern
-        assert prefixed_pat(_msg("svc:orders:eu:created")) is True
+        assert prefixed_pat.matches(_msg("svc:orders:eu:created")) is True
         assert no_prefix_pat.with_prefix("svc") is no_prefix_pat
         assert repr(pattern) == "ChannelPattern('orders:*:created')"
 
-        assert regex(_msg("orders:v2:created")) is True
-        assert compiled(_msg("svc:sync")) is True
+        assert regex.matches(_msg("orders:v2:created")) is True
+        assert compiled.matches(_msg("svc:sync")) is True
         assert repr(compiled) == "ChannelRegex('sync')"

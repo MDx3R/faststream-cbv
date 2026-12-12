@@ -22,9 +22,9 @@ class Channel(MessageFilter[RedisMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.redis import Channel
         >>> flt = Channel("orders:created", "orders:updated")
-        >>> flt(SimpleNamespace(raw_message={"channel": "orders:created"}))
+        >>> flt.matches(SimpleNamespace(raw_message={"channel": "orders:created"}))
         True
-        >>> flt.with_prefix("svc")(
+        >>> flt.with_prefix("svc").matches(
         ...     SimpleNamespace(raw_message={"channel": "svc:orders:created"})
         ... )
         True
@@ -77,9 +77,9 @@ class ChannelPattern(MessageFilter[RedisMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.redis import ChannelPattern
         >>> flt = ChannelPattern("orders:*:created")
-        >>> flt(SimpleNamespace(raw_message={"channel": "orders:eu:created"}))
+        >>> flt.matches(SimpleNamespace(raw_message={"channel": "orders:eu:created"}))
         True
-        >>> flt(SimpleNamespace(raw_message={"channel": "orders:eu:deleted"}))
+        >>> flt.matches(SimpleNamespace(raw_message={"channel": "orders:eu:deleted"}))
         False
     """
 
@@ -128,7 +128,7 @@ class ChannelRegex(MessageFilter[RedisMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.redis import ChannelRegex
         >>> flt = ChannelRegex(r"^orders:v\d+:created$")
-        >>> flt(SimpleNamespace(raw_message={"channel": "orders:v2:created"}))
+        >>> flt.matches(SimpleNamespace(raw_message={"channel": "orders:v2:created"}))
         True
     """
 

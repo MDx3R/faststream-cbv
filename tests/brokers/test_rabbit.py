@@ -30,14 +30,14 @@ class TestRabbitRoutingKey:
         prefixed = base.with_prefix("svc.sync.")
 
         # Assert
-        assert base(_msg("create_requested")) is True
-        assert base(_msg("delete_requested")) is False
-        assert base(_msg(None)) is False
+        assert base.matches(_msg("create_requested")) is True
+        assert base.matches(_msg("delete_requested")) is False
+        assert base.matches(_msg(None)) is False
         assert base.with_prefix("") is base
-        assert prefixed(_msg("svc.sync.create_requested")) is True
-        assert prefixed(_msg("create_requested")) is False
+        assert prefixed.matches(_msg("svc.sync.create_requested")) is True
+        assert prefixed.matches(_msg("create_requested")) is False
         assert no_prefix.with_prefix("svc") is no_prefix
-        assert RoutingKey()(_msg("a")) is False
+        assert RoutingKey().matches(_msg("a")) is False
         assert repr(RoutingKey("a", "b")) == "RoutingKey('a', 'b')"
 
     def test_combines_with_generic_filters_and_propagates_prefix(self) -> None:
@@ -49,8 +49,8 @@ class TestRabbitRoutingKey:
         ).with_prefix("svc")
 
         # Act & Assert
-        assert and_flt(msg) is True
-        assert either_flt(msg) is True
+        assert and_flt.matches(msg) is True
+        assert either_flt.matches(msg) is True
 
 
 class TestRabbitRoutingKeyPattern:
@@ -66,20 +66,20 @@ class TestRabbitRoutingKeyPattern:
         prefixed = RoutingKeyPattern("*.requested").with_prefix("svc")
 
         # Assert
-        assert star(_msg("orders.eu.created")) is True
-        assert star(_msg("orders.eu.v2.created")) is False
-        assert star(_msg(None)) is False
-        assert trailing(_msg("events")) is True
-        assert trailing(_msg("events.a.b")) is True
-        assert middle(_msg("a.z")) is True
-        assert middle(_msg("a.b.c.z")) is True
-        assert middle(_msg("a.b.y")) is False
-        assert leading(_msg("z")) is True
-        assert leading(_msg("a.b.z")) is True
-        assert prefixed(_msg("svc.create.requested")) is True
+        assert star.matches(_msg("orders.eu.created")) is True
+        assert star.matches(_msg("orders.eu.v2.created")) is False
+        assert star.matches(_msg(None)) is False
+        assert trailing.matches(_msg("events")) is True
+        assert trailing.matches(_msg("events.a.b")) is True
+        assert middle.matches(_msg("a.z")) is True
+        assert middle.matches(_msg("a.b.c.z")) is True
+        assert middle.matches(_msg("a.b.y")) is False
+        assert leading.matches(_msg("z")) is True
+        assert leading.matches(_msg("a.b.z")) is True
+        assert prefixed.matches(_msg("svc.create.requested")) is True
         assert prefixed.with_prefix("") is prefixed
         assert no_prefix.with_prefix("svc") is no_prefix
-        assert RoutingKeyPattern()(_msg("a")) is False
+        assert RoutingKeyPattern().matches(_msg("a")) is False
         assert repr(star) == "RoutingKeyPattern('orders.*.created')"
 
 
@@ -90,9 +90,9 @@ class TestRabbitRoutingKeyRegex:
         by_compiled = RoutingKeyRegex(re.compile(r"sync"))
 
         # Act & Assert
-        assert by_str(_msg("orders.v12.created")) is True
-        assert by_str(_msg("orders.vX.created")) is False
-        assert by_str(_msg(None)) is False
-        assert by_compiled(_msg("svc.sync.ok")) is True
+        assert by_str.matches(_msg("orders.v12.created")) is True
+        assert by_str.matches(_msg("orders.vX.created")) is False
+        assert by_str.matches(_msg(None)) is False
+        assert by_compiled.matches(_msg("svc.sync.ok")) is True
         assert by_compiled.with_prefix("ignored") is by_compiled
         assert repr(by_compiled) == "RoutingKeyRegex('sync')"

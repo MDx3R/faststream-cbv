@@ -29,9 +29,9 @@ class RoutingKey(MessageFilter[RabbitMessage]):
         >>> msg = SimpleNamespace(
         ...     raw_message=SimpleNamespace(routing_key="create_requested")
         ... )
-        >>> flt(msg)
+        >>> flt.matches(msg)
         True
-        >>> flt.with_prefix("svc")(
+        >>> flt.with_prefix("svc").matches(
         ...     SimpleNamespace(
         ...         raw_message=SimpleNamespace(routing_key="svc.create_requested")
         ...     )
@@ -87,15 +87,17 @@ class RoutingKeyPattern(MessageFilter[RabbitMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.rabbit import RoutingKeyPattern
         >>> flt = RoutingKeyPattern("orders.*.created", "events.#")
-        >>> flt(
+        >>> flt.matches(
         ...     SimpleNamespace(
         ...         raw_message=SimpleNamespace(routing_key="orders.eu.created")
         ...     )
         ... )
         True
-        >>> flt(SimpleNamespace(raw_message=SimpleNamespace(routing_key="events")))
+        >>> flt.matches(
+        ...     SimpleNamespace(raw_message=SimpleNamespace(routing_key="events"))
+        ... )
         True
-        >>> flt(
+        >>> flt.matches(
         ...     SimpleNamespace(
         ...         raw_message=SimpleNamespace(routing_key="orders.eu.v2.created")
         ...     )
@@ -170,13 +172,13 @@ class RoutingKeyRegex(MessageFilter[RabbitMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.rabbit import RoutingKeyRegex
         >>> flt = RoutingKeyRegex(r"^orders\.v\d+\.created$")
-        >>> flt(
+        >>> flt.matches(
         ...     SimpleNamespace(
         ...         raw_message=SimpleNamespace(routing_key="orders.v2.created")
         ...     )
         ... )
         True
-        >>> flt(
+        >>> flt.matches(
         ...     SimpleNamespace(
         ...         raw_message=SimpleNamespace(routing_key="orders.vX.created")
         ...     )

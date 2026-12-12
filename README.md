@@ -1,10 +1,10 @@
 # faststream-cbv
 
-Clean, strictly typed **Class-Based Views** and composable **class-based message filters** for **FastStream 0.7+**.
+Clean, strictly typed **Class-Based Views** (`@cbv`) and composable **class-based message filters** for **FastStream 0.7+**.
 
-Keep broker infrastructure (queues, exchanges, channels, prefetch counts, prefixes, `ack_policy`) in your composition root while keeping presentation controllers clean and reusable.
+Works directly with native FastStream brokers, routers, and subscribers — including multi-broker controllers — with per-message dependency injection and zero extra router abstraction.
 
-Full API and behavioral documentation lives in [REFERENCE.md](REFERENCE.md) and [SPEC.md](SPEC.md).
+Full API and behavioral documentation live in [REFERENCE.md](REFERENCE.md) and [SPEC.md](SPEC.md).
 
 ## Installation
 
@@ -18,112 +18,79 @@ Requires Python 3.11+ and FastStream 0.7+.
 
 ## Usage
 
-### 1. Shared Subscriber + Filtered Dispatch (RabbitMQ / Topic Exchange)
+### 1. Class-Based Views on Native FastStream Routers (Multi-Broker Ready)
 
-Declare presentation controllers with zero broker infrastructure:
+Decorate any controller class with `@cbv` — works across one or multiple FastStream routers, brokers, and subscribers simultaneously:
+
+```python
+from faststream import Context, Depends, Logger
+from faststream.nats import NatsRouter
+from faststream.rabbit import RabbitRouter
+from faststream.redis import RedisRouter
+from faststream_cbv import cbv
+
+rabbit_router = RabbitRouter()
+nats_router = NatsRouter()
+redis_router = RedisRouter()
+
+
+@cbv
+class OrderController:
+    logger: Logger
+    use_case: ICreateOrderUseCase = Depends(get_create_order_use_case)
+    env: str = Context("env")
+
+    @rabbit_router.subscriber("orders.create")
+    @redis_router.publisher("orders:created")
+    async def on_create(self, event: OrderCreated) -> OrderResult:
+        self.logger.info("[%s] creating order %s", self.env, event.id)
+        return await self.use_case.execute(event)
+
+    @nats_router.subscriber("alerts.>")
+    async def on_alert(self, event: AlertEvent) -> None:
+        self.logger.warning("Alert: %s", event)
+```
+
+### 2. Shared Subscriber + Composable Class-Based Filters
+
+Combine filters with `&`, `|`, `~`, or explicit combinators (`And`, `Or`, `Either`, `Not`). Use `.with_prefix(prefix)` for environment prefixes:
 
 ```python
 from faststream import Context, Logger
-from faststream.rabbit import RabbitMessage
-from faststream_cbv import CBVRouter, Outlet, cbv
-from faststream_cbv.rabbit import RoutingKey
-
-sync_router = CBVRouter()
-acks = Outlet("acks", default=True)
-analytics = Outlet("analytics")
-
-
-@cbv(sync_router)
-class EventSyncController:
-    logger: Logger = Context()
-    create_handler: ICreateEventHandler = Context("create_requested_handler")
-    update_handler: IUpdateEventHandler = Context("update_requested_handler")
-
-    @sync_router.subscriber(filter=RoutingKey("create_requested"))
-    @sync_router.publisher(acks)
-    @sync_router.publisher(analytics)
-    async def handle_create(self, event: CreateEvent) -> ResultEvent:
-        return await self.create_handler.handle(event)
-
-    @sync_router.subscriber(filter=RoutingKey("update_requested"))
-    @sync_router.publisher
-    async def handle_update(self, event: UpdateEvent) -> ResultEvent:
-        return await self.update_handler.handle(event)
-
-    @sync_router.subscriber
-    async def handle_unknown(self, msg: RabbitMessage) -> None:
-        self.logger.warning("Unhandled routing key: %s", msg.raw_message.routing_key)
-```
-
-Wire presentation routers onto your subscriber in the composition root:
-
-```python
-from faststream.middlewares import AckPolicy
-from faststream.rabbit import Channel, RabbitRouter
-
-router = RabbitRouter()
-subscriber = router.subscriber(
-    queue,
-    exchange=bundle.exchange,
-    channel=Channel(prefetch_count=module.prefetch_count),
-    ack_policy=AckPolicy.REJECT_ON_ERROR,
-)
-
-sync_router.wire(
-    subscriber,
-    acks.bind(rabbit_ack_publisher),
-    analytics.bind(kafka_analytics_publisher),
-    prefix=module.routing_key_prefix,
-)
-lifecycle_router.wire(subscriber, prefix=module.routing_key_prefix)
-broker.include_router(router)
-```
-
-### 2. Composable Class-Based Filters
-
-Combine filters with `&`, `|`, `~`, or explicit combinators (`And`, `Or`, `Either`, `Not`). `CBVRouter` works with both `@cbv` controllers and standalone handler functions:
-
-```python
-from faststream_cbv import Header, Or
+from faststream.rabbit import RabbitMessage, RabbitRouter
+from faststream_cbv import Header, Or, cbv
 from faststream_cbv.rabbit import RoutingKey, RoutingKeyPattern
 
-@sync_router.subscriber(
-    filter=(
-        RoutingKey("create_requested", "update_requested")
-        & Header("x-source", "service-a")
-        & ~Header("x-dry-run", "true")
+rabbit_router = RabbitRouter()
+sub = rabbit_router.subscriber(queue, exchange=exchange)
+
+
+@cbv
+class EventSyncController:
+    logger: Logger
+    create_handler: ICreateEventHandler = Context("create_handler")
+
+    @sub(
+        filter=(
+            RoutingKey("create_requested", "update_requested").with_prefix("svc")
+            & Header("x-source", "service-a")
+            & ~Header("x-dry-run", "true")
+        )
     )
-)
-async def handle_upsert(event: SyncEvent) -> None: ...
+    async def handle_upsert(self, event: SyncEvent) -> None:
+        await self.create_handler.handle(event)
 
-@sync_router.subscriber(
-    filter=Or(
-        RoutingKey("delete_requested"),
-        RoutingKeyPattern("legacy.*.deleted", use_prefix=False),
+    @sub(
+        filter=Or(
+            RoutingKey("delete_requested").with_prefix("svc"),
+            RoutingKeyPattern("legacy.*.deleted", use_prefix=False),
+        )
     )
-)
-async def handle_delete(event: DeleteEvent) -> None: ...
-```
+    async def handle_delete(self, event: DeleteEvent) -> None: ...
 
-### 3. Native FastStream Routers & Brokers
-
-Use `@cbv(router)` directly on any native FastStream `Registrator` (`RabbitRouter`, `KafkaRouter`, `NatsRouter`, `RedisRouter`, or a broker):
-
-```python
-from faststream import Depends
-from faststream.rabbit import RabbitRouter
-from faststream_cbv import cbv
-
-router = RabbitRouter()
-
-
-@cbv(router)
-class OrderController:
-    use_case: ICreateOrderUseCase = Depends(get_create_order_use_case)
-
-    @router.subscriber("orders")
-    async def on_order(self, event: OrderEvent) -> None:
-        await self.use_case.execute(event)
+    @sub
+    async def handle_unknown(self, msg: RabbitMessage) -> None:
+        self.logger.warning("Unhandled routing key: %s", msg.raw_message.routing_key)
 ```
 
 ## Development

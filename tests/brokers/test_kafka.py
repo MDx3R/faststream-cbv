@@ -30,12 +30,12 @@ class TestAioKafkaFilters:
         prefixed = base.with_prefix("svc")
 
         # Assert
-        assert base(_msg("orders.created")) is True
-        assert base(_msg("orders.deleted")) is False
-        assert base(_batch(("orders.created", None))) is True
-        assert base(_batch()) is False
+        assert base.matches(_msg("orders.created")) is True
+        assert base.matches(_msg("orders.deleted")) is False
+        assert base.matches(_batch(("orders.created", None))) is True
+        assert base.matches(_batch()) is False
         assert base.with_prefix("") is base
-        assert prefixed(_msg("svc.orders.created")) is True
+        assert prefixed.matches(_msg("svc.orders.created")) is True
         assert no_prefix.with_prefix("svc") is no_prefix
         assert repr(base) == "Topic('orders.created')"
 
@@ -46,14 +46,14 @@ class TestAioKafkaFilters:
         key_flt = MessageKey("k1", b"k2")
 
         # Act & Assert
-        assert regex(_msg("orders.v1")) is True
-        assert regex(_batch(("orders.v2", None))) is True
-        assert regex(_batch()) is False
-        assert compiled(_msg("svc.sync")) is True
+        assert regex.matches(_msg("orders.v1")) is True
+        assert regex.matches(_batch(("orders.v2", None))) is True
+        assert regex.matches(_batch()) is False
+        assert compiled.matches(_msg("svc.sync")) is True
         assert repr(compiled) == "TopicRegex('sync')"
-        assert key_flt(_msg("t", b"k1")) is True
-        assert key_flt(_msg("t", b"k2")) is True
-        assert key_flt(_msg("t", None)) is False
-        assert key_flt(_batch(("t", b"k1"))) is True
-        assert key_flt(_batch()) is False
+        assert key_flt.matches(_msg("t", b"k1")) is True
+        assert key_flt.matches(_msg("t", b"k2")) is True
+        assert key_flt.matches(_msg("t", None)) is False
+        assert key_flt.matches(_batch(("t", b"k1"))) is True
+        assert key_flt.matches(_batch()) is False
         assert repr(key_flt) == "MessageKey('k1', b'k2')"

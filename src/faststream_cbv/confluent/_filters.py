@@ -24,7 +24,7 @@ class Topic(MessageFilter[KafkaMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.confluent import Topic
         >>> flt = Topic("orders.created")
-        >>> flt(
+        >>> flt.matches(
         ...     SimpleNamespace(
         ...         raw_message=SimpleNamespace(topic=lambda: "orders.created")
         ...     )
@@ -86,7 +86,9 @@ class TopicRegex(MessageFilter[KafkaMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.confluent import TopicRegex
         >>> flt = TopicRegex(r"^orders\.v\d+$")
-        >>> flt(SimpleNamespace(raw_message=SimpleNamespace(topic=lambda: "orders.v2")))
+        >>> flt.matches(
+        ...     SimpleNamespace(raw_message=SimpleNamespace(topic=lambda: "orders.v2"))
+        ... )
         True
     """
 
@@ -126,9 +128,11 @@ class MessageKey(MessageFilter[KafkaMessage]):
         >>> from types import SimpleNamespace
         >>> from faststream_cbv.confluent import MessageKey
         >>> flt = MessageKey("order-1", b"order-2")
-        >>> flt(SimpleNamespace(raw_message=SimpleNamespace(key=lambda: b"order-1")))
+        >>> flt.matches(
+        ...     SimpleNamespace(raw_message=SimpleNamespace(key=lambda: b"order-1"))
+        ... )
         True
-        >>> flt(SimpleNamespace(raw_message=SimpleNamespace(key=lambda: None)))
+        >>> flt.matches(SimpleNamespace(raw_message=SimpleNamespace(key=lambda: None)))
         False
     """
 
