@@ -403,3 +403,13 @@ class TestWiringConfigurationErrors:
 
         with pytest.raises(ConfigurationError, match=r"Outlet\('analytics'\)"):
             pub_router.wire(events_in.bind(sub))
+
+    async def test_cbv_handler_wrapper_is_directly_callable(self) -> None:
+        router = CBVRouter()
+        events_in = Inlet("events")
+
+        @router.subscriber(events_in)
+        async def echo(value: str) -> str:
+            return value
+
+        assert await echo("ok") == "ok"

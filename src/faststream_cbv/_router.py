@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, TypeVar
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Generic, ParamSpec, TypeVar, cast
 
 from faststream_cbv._exceptions import ConfigurationError
 from faststream_cbv._filters import Always, MatchedBy
@@ -22,8 +22,10 @@ if TYPE_CHECKING:
     from faststream_cbv._outlet import Outlet, OutletBinding
 
 
-F = TypeVar("F", bound="Callable[..., Any]")
-CBV_HANDLER_KEY = "__faststream_cbv_handler__"
+P = ParamSpec("P")
+R = TypeVar("R")
+WrapP = ParamSpec("WrapP")
+WrapR = TypeVar("WrapR")
 
 
 @dataclass(slots=True)
@@ -37,21 +39,37 @@ class SubscriberRoute:
     dependencies: Sequence[Dependant]
 
 
-@dataclass(slots=True)
-class HandlerRoutes:
-    """Subscriber and publisher declarations attached to a single handler."""
+class CBVHandler(Generic[P, R]):
+    """Wrapper storing deferred ``CBVRouter`` subscriber and publisher declarations."""
 
-    subscribers: list[SubscriberRoute] = field(default_factory=list)
-    publishers: list[Outlet] = field(default_factory=list)
+    __slots__ = ("call", "publishers", "subscribers")
+
+    def __init__(self, call: Callable[P, R], /) -> None:
+        self.call = call
+        self.subscribers: list[SubscriberRoute] = []
+        self.publishers: list[Outlet] = []
+
+    @classmethod
+    def wrap(
+        cls: type[CBVHandler[Any, Any]],
+        func: Callable[WrapP, WrapR],
+        /,
+    ) -> CBVHandler[WrapP, WrapR]:
+        """Return `func` unchanged if already a :class:`CBVHandler`, else wrap it."""
+        if isinstance(func, CBVHandler):
+            return cast("CBVHandler[WrapP, WrapR]", func)
+
+        return CBVHandler(func)
+
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R:
+        return self.call(*args, **kwargs)
 
 
 class CBVRouter:
     """Broker-agnostic presentation router for deferred FastStream wiring."""
 
     def __init__(self) -> None:
-        self._routes: defaultdict[Callable[..., Any], HandlerRoutes] = defaultdict(
-            HandlerRoutes
-        )
+        self._handlers: dict[Callable[..., Any], CBVHandler[Any, Any]] = {}
 
     def subscriber(
         self,
@@ -62,15 +80,15 @@ class CBVRouter:
         parser: CustomCallable | None = None,
         decoder: CustomCallable | None = None,
         dependencies: Sequence[Dependant] = (),
-    ) -> Callable[[F], F]:
+    ) -> Callable[[Callable[P, R]], CBVHandler[P, R]]:
         """Declare a subscriber handler bound to `inlet`."""
         flt: MessageFilter[Any] | Filter[Any] = (
             filter if filter is not None else Always()
         )
 
-        def decorator(func: F) -> F:
-            setattr(func, CBV_HANDLER_KEY, True)
-            self._routes[func].subscribers.append(
+        def decorator(func: Callable[P, R]) -> CBVHandler[P, R]:
+            handler = self._ensure_handler(func)
+            handler.subscribers.append(
                 SubscriberRoute(
                     inlet=inlet,
                     flt=flt,
@@ -79,16 +97,21 @@ class CBVRouter:
                     dependencies=tuple(dependencies),
                 )
             )
-            return func
+            return handler
 
         return decorator
 
-    def publisher(self, outlet: Outlet, /) -> Callable[[F], F]:
+    def publisher(
+        self,
+        outlet: Outlet,
+        /,
+    ) -> Callable[[Callable[P, R]], CBVHandler[P, R]]:
         """Attach a publisher declaration bound to `outlet`."""
 
-        def decorator(func: F) -> F:
-            self._routes[func].publishers.append(outlet)
-            return func
+        def decorator(func: Callable[P, R]) -> CBVHandler[P, R]:
+            handler = self._ensure_handler(func)
+            handler.publishers.append(outlet)
+            return handler
 
         return decorator
 
@@ -107,19 +130,19 @@ class CBVRouter:
         subscriber = inlet_binding.subscriber
         target_inlet = inlet_binding.inlet
 
-        for func, entry in self._routes.items():
+        for handler in self._handlers.values():
             matching_routes = [
-                route for route in entry.subscribers if route.inlet is target_inlet
+                route for route in handler.subscribers if route.inlet is target_inlet
             ]
             if not matching_routes:
                 continue
 
             route_publishers: list[PublisherUsecase] = []
-            for outlet in entry.publishers:
+            for outlet in handler.publishers:
                 bound = outlet_map[outlet]
                 if not bound:
                     msg = (
-                        f"Handler {func.__name__!r} requires {outlet!r}, "
+                        f"Handler {handler.call.__name__!r} requires {outlet!r}, "
                         "which was not bound in wire()."
                     )
                     raise ConfigurationError(msg)
@@ -128,7 +151,7 @@ class CBVRouter:
 
             for route in matching_routes:
                 flt = MatchedBy.wrap(route.flt).with_prefix(prefix)
-                call: Callable[..., Any] = func
+                call: Callable[..., Any] = handler.call
                 for pub in route_publishers:
                     call = pub(call)
 
@@ -138,3 +161,8 @@ class CBVRouter:
                     decoder=route.decoder,
                     dependencies=route.dependencies,
                 )(call)
+
+    def _ensure_handler(self, func: Callable[P, R]) -> CBVHandler[P, R]:
+        handler = CBVHandler.wrap(func)
+        self._handlers.setdefault(handler.call, handler)
+        return handler
