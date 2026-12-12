@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 class TestNativeRouterCBV:
     async def test_binds_sync_async_publisher_and_yield_deps(self) -> None:
         # Arrange
-        instance_ids: list[int] = []
+        instances: list[object] = []
         yield_cleaned: list[bool] = []
 
         async def get_tag() -> AsyncIterator[str]:
@@ -57,7 +57,7 @@ class TestNativeRouterCBV:
             @rabbit_router.subscriber("create")
             @rabbit_router.publisher("created")
             async def create(self, event: Event) -> ResultEvent:
-                instance_ids.append(id(self))
+                instances.append(self)
                 return ResultEvent(
                     item_id=event.item_id,
                     handled_by=f"{self.tag}:{self.env}",
@@ -91,7 +91,8 @@ class TestNativeRouterCBV:
             (1, "native:test"),
             (2, "native:test"),
         ]
-        assert len(set(instance_ids)) == 2
+        assert len(instances) == 2
+        assert instances[0] is not instances[1]
         assert len(yield_cleaned) == 3
         assert await pong.decode() == "native:hi"
 
