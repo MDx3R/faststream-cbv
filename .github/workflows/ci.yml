@@ -72,3 +72,48 @@ jobs:
         run: |
           poetry run coverage run -m pytest
           poetry run coverage report
+
+  compat:
+    name: FastStream ${{ matrix.faststream-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        faststream-version:
+          - "0.7.0"
+          - "0.7.1"
+          - "0.7.2"
+          - "0.7.3"
+          - "0.7.4"
+          - "0.7.5"
+          - "0.7.6"
+          - "0.7.7"
+          - "0.7.8"
+          - "0.7.9"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: poetry
+          cache-dependency-path: poetry.lock
+
+      - name: Install dependencies
+        run: |
+          poetry install --no-interaction --no-ansi
+          poetry run pip install --no-deps "faststream==${{ matrix.faststream-version }}"
+
+      - name: Run Pytest
+        run: |
+          if [ "${{ matrix.faststream-version }}" = "0.7.9" ]; then
+            poetry run pytest
+          else
+            poetry run pytest --ignore=tests/brokers/test_mqtt.py --ignore=src/faststream_cbv/mqtt
+          fi
