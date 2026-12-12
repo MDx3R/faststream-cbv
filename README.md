@@ -1,5 +1,10 @@
 # faststream-cbv
 
+![Checks](https://github.com/MDx3R/faststream-cbv/actions/workflows/ci.yml/badge.svg)
+![PyPI](https://img.shields.io/pypi/v/faststream-cbv.svg)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue.svg)
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+
 Clean, strictly typed **Class-Based Views** (`@cbv`) and composable **class-based message filters** for **FastStream 0.7+**.
 
 Works directly with native FastStream brokers, routers, and subscribers — including multi-broker controllers — with per-message dependency injection and zero extra router abstraction.
