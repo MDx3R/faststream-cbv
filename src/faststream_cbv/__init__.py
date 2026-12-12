@@ -23,6 +23,9 @@ from faststream_cbv._filters import (
     Not,
     Or,
 )
+from faststream_cbv._inlet import Inlet, InletBinding
+from faststream_cbv._outlet import Outlet, OutletBinding
+from faststream_cbv._router import CBVRouter
 
 
 try:
@@ -35,16 +38,21 @@ __all__ = [
     "Always",
     "And",
     "Args",
+    "CBVRouter",
     "ConfigurationError",
     "ContentType",
     "Either",
     "FastStreamCBVError",
     "Header",
+    "Inlet",
+    "InletBinding",
     "MatchedBy",
     "MessageFilter",
     "Never",
     "Not",
     "Or",
+    "Outlet",
+    "OutletBinding",
     "RegistrationError",
     "cbv",
 ]

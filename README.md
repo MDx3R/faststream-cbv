@@ -93,6 +93,44 @@ class EventSyncController:
         self.logger.warning("Unhandled routing key: %s", msg.raw_message.routing_key)
 ```
 
+### 3. Deferred Wiring with `CBVRouter`, `Inlet`, and `Outlet`
+
+Decouple runtime subscriber/publisher setup (`prefetch_count`, `prefix`, broker instances) from top-level `@cbv` controllers:
+
+```python
+from faststream import Context, Logger
+from faststream.rabbit import RabbitMessage
+from faststream_cbv import CBVRouter, Inlet, Outlet, cbv
+from faststream_cbv.rabbit import RoutingKey
+
+sync_router = CBVRouter()
+events_in = Inlet("events")
+acks_out = Outlet("acks")
+
+
+@cbv
+class SyncController:
+    logger: Logger
+    create_handler: ICreateEventHandler = Context("create_handler")
+
+    @sync_router.subscriber(events_in, filter=RoutingKey("create_requested"))
+    @sync_router.publisher(acks_out)
+    async def handle_create(self, event: Event) -> ResultEvent:
+        return await self.create_handler.handle(event)
+
+    @sync_router.subscriber(events_in)
+    async def handle_unknown(self, msg: RabbitMessage) -> None:
+        self.logger.warning("Unhandled: %s", msg.raw_message.routing_key)
+
+
+# Composition root:
+sync_router.wire(
+    events_in.bind(rabbit_sub),
+    acks_out.bind(ack_pub),
+    prefix=settings.prefix,
+)
+```
+
 ## Development
 
 ```bash

@@ -2,7 +2,7 @@
 
 Catalog of the **public** DSL:
 
-- **Core (`faststream_cbv`)**: `cbv`
+- **Core (`faststream_cbv`)**: `CBVRouter`, `Inlet`, `InletBinding`, `Outlet`, `OutletBinding`, `cbv`
 - **Core Filters (`faststream_cbv`)**: `MessageFilter`, `Always`, `Never`, `Header`, `ContentType`, `MatchedBy`, `Args`, `And`, `Or`, `Either`, `Not`
 - **Broker Filters (optional subpackages)**:
   - `faststream_cbv.rabbit`: `RoutingKey`, `RoutingKeyPattern`, `RoutingKeyRegex`
@@ -52,6 +52,18 @@ class BridgeController:
     async def on_alert(self, event: AlertEvent) -> None:
         self.logger.warning("Alert: %s", event)
 ```
+
+---
+
+### `CBVRouter`, `Inlet`, `Outlet`
+
+Deferred presentation router for decoupling runtime subscriber/publisher wiring (`prefetch_count`, `prefix`, `queue`, `exchange`) from controller classes. Works with bare `@cbv`:
+
+- `Inlet(name="")` — logical subscriber channel; `inlet.bind(subscriber) -> InletBinding`.
+- `Outlet(name="")` — logical publisher channel; `outlet.bind(publisher) -> OutletBinding`.
+- `@router.subscriber(inlet, /, *, filter=None, parser=None, decoder=None, dependencies=())` — declares a route for `inlet` (defaults to `Always()`).
+- `@router.publisher(outlet, /)` — attaches an `Outlet` to the decorated handler (stackable).
+- `router.wire(inlet.bind(subscriber), /, *outlets, prefix="")` — wires all routes for `inlet` onto `subscriber` in declaration order. Raises `ConfigurationError` if a matched handler references an unbound `Outlet`.
 
 ---
 
@@ -118,5 +130,5 @@ All library exceptions inherit from `FastStreamCBVError`:
 | Exception | Base | When raised |
 | --- | --- | --- |
 | `FastStreamCBVError` | `Exception` | Base class for all `faststream-cbv` errors. |
-| `ConfigurationError` | `FastStreamCBVError` | Custom `__init__` on a CBV controller or inheriting from another `@cbv` controller. |
+| `ConfigurationError` | `FastStreamCBVError` | Custom `__init__` on a CBV controller, inheriting from another `@cbv` controller, or an unbound `Outlet` during `CBVRouter.wire(...)`. |
 | `RegistrationError` | `FastStreamCBVError` | Invalid CBV handler method signature (for example, a method accepting no `self` parameter). |

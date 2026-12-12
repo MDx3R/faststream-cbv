@@ -31,6 +31,16 @@ The library provides a **declarative, typed Class-Based Views (CBV)** decorator 
   - The first parameter (`self`) is bound to `Depends(cls)` with annotation `cls`. Subsequent positional parameters become `KEYWORD_ONLY`, while `fast_depends` still maps positional decoded message payloads onto the first non-dependency parameter.
   - Handler metadata (`__name__`, `__qualname__`, `__doc__`, `__module__`, `__annotations__`) is preserved for FastStream logs and AsyncAPI schemas.
 
+## Deferred presentation router (`CBVRouter`, `Inlet`, `Outlet`)
+
+- `CBVRouter()` creates an empty presentation router for decoupling runtime subscriber/publisher configuration (such as `prefetch_count`, `queue`, `exchange`, `prefix`) from controller classes.
+- `Inlet(name="")` and `Outlet(name="")` declare typed logical subscriber and publisher channels.
+- `@router.subscriber(inlet, /, *, filter=None, parser=None, decoder=None, dependencies=())` declares a route bound to `inlet` (default filter `Always()`), marks the method for bare `@cbv`, and returns the method unchanged.
+- `@router.publisher(outlet, /)` attaches an `Outlet` declaration to the decorated method (stackable above or below `@router.subscriber(...)`) and returns the method unchanged.
+- `router.wire(inlet.bind(subscriber), /, *outlet_bindings, prefix="")` attaches all routes matching `inlet` directly onto `subscriber` in declaration order without mutating `router` or its filters:
+  - Prefix-aware filters are bound via `with_prefix(prefix)`.
+  - Required `Outlet`s are resolved only for handlers matching `inlet`; any unbound `Outlet` raises `ConfigurationError`.
+
 ## Message filters
 
 Every filter subclasses `MessageFilter(ABC, Generic[MsgT_contra])` and implements `matches(self, message, /) -> bool | Awaitable[bool]`. Calling an instance (`await flt(msg)`) evaluates asynchronously so every filter — including mixed sync/async combinators — passes directly to native FastStream `filter=` without threadpool overhead or mypy casts.
